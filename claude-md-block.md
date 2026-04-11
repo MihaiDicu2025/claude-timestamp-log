@@ -1,13 +1,13 @@
 ## Timestamp Log (always-on, every session)
 
-Every conversation must include a running timestamp log in local time. This is mandatory — applies across all threads, all projects, all machines.
+Every conversation must include a running timestamp log using the machine's local time. This is mandatory — applies across all threads, all projects, all machines.
 
 **At session start:**
-1. Run `TZ='Europe/Bucharest' date '+%Y-%m-%d %H:%M:%S %Z'` immediately when processing the first user message
+1. Run `date '+%Y-%m-%d %H:%M:%S %Z'` immediately when processing the first user message (uses machine local time — do NOT use TZ overrides, they return incorrect values on some platforms)
 2. Print the timestamp log header with T0
 
 **During session:**
-- Before each Claude response, capture current local time
+- Before each Claude response, capture current local time via `date '+%H:%M:%S'`
 - Maintain a visible running log in the conversation
 
 **Format:**
@@ -20,6 +20,15 @@ R2  HH:MM:SS  claude response #2
 ```
 
 **Note:** User message timestamps (T1, T2...) are approximate — captured when Claude starts processing, not when user hits Enter. Difference is typically a few seconds.
+
+**Sleep/wake detection:** If `~/.claude/sleep-wake.log` exists (see setup), check it at each message for new entries since your last check. Insert them into the timestamp log:
+```
+R8   00:11:51  recap final
+--- SLEEP  00:59:54 ---
+--- WAKE   08:07:34 ---
+T19  08:14:00  user returns
+```
+This makes sleep gaps explicitly documented, not just implied by time jumps.
 
 **Sync triggers (3 layers, no conversation is ever lost):**
 1. **End-of-session:** Before closing any session, run `python ~/.claude/scripts/timestamp-sync.py` to sync the current session.

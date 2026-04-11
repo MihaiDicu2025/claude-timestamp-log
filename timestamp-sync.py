@@ -26,20 +26,20 @@ Output (inside each project's timestamp-logs/ folder):
 """
 
 import json, os, glob, re, sys
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 # ── CONFIG ──────────────────────────────────────────────────────────
-# Timezone offset from UTC. Change this to match your location.
-# Examples: +2 for EET (winter), +3 for EEST (summer), +1 for CET, -5 for EST
-TZ_OFFSET_HOURS = 3
-TZ_LABEL = "EEST"  # Label shown in logs
+# Timezone for timestamp conversion. Uses IANA timezone names.
+# Automatically handles DST (e.g., EET in winter, EEST in summer).
+# Requires `pip install tzdata` on Windows.
+# Examples: "Europe/Bucharest", "Europe/Berlin", "America/New_York"
+LOCAL_TZ = ZoneInfo("Europe/Bucharest")
 
 # Base directory where Claude Code stores projects.
 # Each subdirectory contains .jsonl session files.
 CLAUDE_PROJECTS_DIR = os.path.expanduser("~/.claude/projects")
 # ────────────────────────────────────────────────────────────────────
-
-TZ_OFFSET = timedelta(hours=TZ_OFFSET_HOURS)
 
 
 def find_project_dirs():
@@ -56,11 +56,11 @@ def find_project_dirs():
 
 
 def utc_to_local(ts_str):
-    """Convert UTC ISO timestamp string to local time."""
+    """Convert UTC ISO timestamp string to local time with automatic DST."""
     try:
         ts_str = ts_str.replace("Z", "+00:00")
         dt = datetime.fromisoformat(ts_str)
-        dt_local = dt + TZ_OFFSET
+        dt_local = dt.astimezone(LOCAL_TZ)
         return dt_local.strftime("%Y-%m-%d %H:%M:%S"), dt_local
     except:
         return "??:??:??", None
@@ -152,8 +152,9 @@ def write_session_logs(output_dir, session_id, entries):
     lines = []
     lines.append("-- TIMESTAMP LOG --")
     lines.append(f"Session: {session_id}")
-    lines.append(f"Start:   {entries[0]['timestamp_local']} {TZ_LABEL}")
-    lines.append(f"End:     {entries[-1]['timestamp_local']} {TZ_LABEL}")
+    tz_label = str(LOCAL_TZ)
+    lines.append(f"Start:   {entries[0]['timestamp_local']} {tz_label}")
+    lines.append(f"End:     {entries[-1]['timestamp_local']} {tz_label}")
     lines.append(f"User messages: {len(user_msgs)} | Claude messages: {len(claude_msgs)}")
     lines.append("")
 
@@ -182,7 +183,7 @@ def write_session_logs(output_dir, session_id, entries):
         "end": entries[-1]["timestamp_local"],
         "start_utc": entries[0]["timestamp_utc"],
         "end_utc": entries[-1]["timestamp_utc"],
-        "timezone": TZ_LABEL,
+        "timezone": str(LOCAL_TZ),
         "user_message_count": len(user_msgs),
         "claude_message_count": len(claude_msgs),
         "messages": []
@@ -245,11 +246,11 @@ def rebuild_master_index(output_dir):
     # MD
     total_user = sum(s["user_messages"] for s in master_entries)
     total_claude = sum(s["claude_messages"] for s in master_entries)
-    now_local = datetime.now(timezone.utc) + TZ_OFFSET
+    now_local = datetime.now(LOCAL_TZ)
 
     with open(os.path.join(output_dir, "MASTER-TIMELINE.md"), "w", encoding="utf-8") as f:
-        f.write(f"# Master Timeline - All Sessions ({TZ_LABEL})\n\n")
-        f.write(f"Generated: {now_local:%Y-%m-%d %H:%M:%S} {TZ_LABEL}\n")
+        f.write(f"# Master Timeline - All Sessions ({LOCAL_TZ})\n\n")
+        f.write(f"Generated: {now_local:%Y-%m-%d %H:%M:%S %Z}\n")
         f.write(f"Total sessions: {len(master_entries)}\n")
         f.write(f"Total messages: {total_user} user + {total_claude} claude = {total_user + total_claude}\n\n")
         f.write("| Date | Time Range | User | Claude | Session | First Message |\n")
